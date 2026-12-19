@@ -11,7 +11,7 @@
 # Cautam ponderile w pentru care eroarea ||A*w - b||^2 este cea mai mica
 # (metoda celor mai mici patrate). Asta duce la sistemul (A^T * A) * w = A^T * b.
 #
-# Rulare: python main.py
+# Rulare: python main.py (programul salveaza si graficul grafic_test.png)
 
 import numpy as np
 import matplotlib.pyplot as plt

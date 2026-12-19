@@ -37,3 +37,5 @@ Programul a învățat că fiecare m² adaugă aproximativ 1.106 €, iar fiecar
 pip install -r requirements.txt
 python main.py
 ```
+
+Programul afișează prețul estimat pentru fiecare apartament de test și salvează graficul `grafic_test.png`.
