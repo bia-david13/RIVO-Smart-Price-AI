@@ -2,10 +2,10 @@
 
 Estimarea prețului apartamentelor și recomandarea prețului optim de listare prin metode de algebră liniară și inteligență artificială
 
-**Universitate:** Academia de Studii Economice din București (ASE)
-**Facultate:** Cibernetică, Statistică și Informatică Economică (CSIE)
-**Disciplina:** Matematici fundamentale pentru inteligență artificială I (Anul I)
-**Student:** Andrei Turcu
+**Universitate:** Academia de Studii Economice din București (ASE)  
+**Facultate:** Cibernetică, Statistică și Informatică Economică (CSIE)  
+**Disciplina:** Matematici fundamentale pentru inteligență artificială I (Anul I)  
+**Student:** Andrei Turcu  
 **Profesor coordonator:** Covei Dragoș Pătru
 
 ## Descrierea proiectului
