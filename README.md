@@ -1,53 +1,63 @@
 # RIVO Smart Price AI
 
-Estimarea prețului apartamentelor și recomandarea prețului optim de listare prin metode de algebră liniară și inteligență artificială
-
-**Universitate:** Academia de Studii Economice din București (ASE)  
-**Facultate:** Cibernetică, Statistică și Informatică Economică (CSIE)  
-**Disciplina:** Matematici fundamentale pentru inteligență artificială I (Anul I)  
+**Disciplina:** Matematici fundamentale pentru inteligență artificială I  
 **Student:** David Bianca  
-**Profesor coordonator:** Covei Dragoș Pătru
+**Profesor:** Covei Dragoș Pătru
 
-## Descrierea proiectului
+## Problema reală
 
-Acest depozit conține implementarea în Python a unui model care estimează prețul unui apartament din Satu Mare pe baza caracteristicilor lui (suprafață, număr de camere, etaj, vechime, distanța față de centru, renovare) și recomandă agenției imobiliare (studiu de caz: RIVO Imobiliare) prețul optim de listare.
+O agenție imobiliară din Satu Mare (RIVO Imobiliare) trebuie să stabilească prețul corect de vânzare al unui apartament. Dacă prețul e prea mare, apartamentul nu se vinde. Dacă e prea mic, proprietarul pierde bani.
 
-Problema reală: un apartament listat prea scump stă luni de zile pe piață, iar unul listat prea ieftin pierde bani proprietarului. Modelul dă un preț estimat, cu o marjă de eroare, și calculează cu cât trebuie listat peste acest preț.
+Programul este un **AI care învață din exemple**: primește 80 de apartamente cu prețul cunoscut, învață din ele și apoi estimează prețul pentru 20 de apartamente noi.
 
-Datele sunt 100 de apartamente simulate după modelul anunțurilor reale (fișierul `apartamente_satu_mare.csv` este generat de program).
+## Datele
 
-## Metode matematice utilizate
+Datele sunt scrise direct în program, în două dicționare Python:
 
-- **Algebră liniară:** matricea de proiectare X, matricea Gram G = XᵀX, determinant, numărul de condiționare (cond(G) = cond(X)²).
-- **Metoda celor mai mici pătrate**, rezolvată în trei moduri care dau aceiași coeficienți:
-  1. ecuațiile normale XᵀX β = Xᵀy;
-  2. pseudoinversa Moore–Penrose β = X⁺y, calculată cu SVD, cu verificarea celor 4 condiții Penrose (Cursul 9);
-  3. factorizarea QR, R β = Qᵀy, cu substituție inversă implementată manual (Cursul 10).
-- **Evaluarea modelului:** împărțire antrenare/testare (80/20), MAE, RMSE și R².
-- **PCA** (analiza componentelor principale) prin SVD pe datele standardizate: arată că suprafața și numărul de camere poartă aproape aceeași informație.
-- **Optimizare:** prețul de listare care maximizează valoarea așteptată a vânzării, găsit cu derivata întâi (punct critic) și derivata a doua (maxim).
+- `antrenare`: 80 de apartamente (A01–A80) folosite pentru învățare
+- `test`: 20 de apartamente noi (T01–T20) folosite doar pentru verificare
 
-## Rezultate principale
+Fiecare apartament are 4 atribute și prețul:
 
-| Indicator | Valoare |
+```python
+"A01": {"suprafata": 71, "camere": 3, "vechime": 22, "distanta": 1.9, "pret": 85400}
+```
+
+- `suprafata` – metri pătrați
+- `camere` – numărul de camere
+- `vechime` – vârsta blocului în ani
+- `distanta` – distanța până la centru, în km
+- `pret` – prețul în euro
+
+## Cele 3 metode (tipuri de AI)
+
+1. **AI bazat pe reguli**: o regulă simplă, preț = suprafață × prețul mediu pe m².
+2. **AI bazat pe exemple, k-NN (k cei mai apropiați vecini)**: pentru un apartament nou caută cele mai asemănătoare 5 apartamente din antrenare, folosind distanța euclidiană:
+
+   d(a, b) = √( Σ ((aᵢ − bᵢ) / maxᵢ)² )
+
+   apoi folosește prețul lor mediu pe m².
+3. **Regresie liniară, metoda celor mai mici pătrate**:
+
+   preț = b₀ + b₁·suprafață + b₂·camere + b₃·vechime + b₄·distanță
+
+   Scris matricial y = X·b. Căutăm b care minimizează ‖X·b − y‖². Soluția verifică ecuațiile normale (Xᵀ X) b = Xᵀ y, care au soluție unică pentru că det(Xᵀ X) ≠ 0.
+
+## Rezultate pe cele 20 de apartamente de test
+
+| Metoda | Eroare medie |
 |---|---|
-| R² pe datele de test | 0,968 |
-| Eroare medie (MAE) pe test | 3.950 € (5,5%) |
-| Diferența între pseudoinversă și QR | 1,1 · 10⁻¹¹ |
-| Preț recomandat de listare | +3,5% peste prețul estimat |
+| Regula (preț mediu pe m²) | 6.099 € (9,1%) |
+| k-NN (AI bazat pe exemple) | 5.466 € (7,6%) |
+| Regresie liniară | 4.589 € (6,7%) |
 
-## Cum se rulează codul
+Ce a învățat regresia: fiecare m² adaugă aproximativ 1.106 €, iar fiecare km față de centru scade prețul cu aproximativ 2.330 €.
 
-Instalează bibliotecile necesare:
+## Rulare
 
-```
+```bash
 pip install -r requirements.txt
-```
-
-Rulează programul:
-
-```
 python main.py
 ```
 
-Programul afișează rezultatele în consolă și salvează datele (`apartamente_satu_mare.csv`) și trei grafice (`grafic_predictie.png`, `grafic_pca.png`, `grafic_pret_optim.png`).
+Programul afișează prețul estimat pentru fiecare apartament de test, eroarea fiecărei metode și salvează graficul `grafic_test.png`.

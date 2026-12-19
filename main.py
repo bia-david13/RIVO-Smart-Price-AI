@@ -1,244 +1,295 @@
-# Estimarea pretului apartamentelor si recomandarea pretului de listare
-# Studiu de caz: agentie imobiliara din Satu Mare (RIVO Imobiliare)
+# Estimarea pretului de vanzare al apartamentelor din Satu Mare
+# Un AI care invata din exemple (invatare supervizata)
 #
 # Disciplina: Matematici fundamentale pentru inteligenta artificiala I (ASE)
 # Student: David Bianca
 #
-# Metode: metoda celor mai mici patrate rezolvata in 3 moduri
-#   1) ecuatiile normale (matricea Gram G = X^T X)
-#   2) pseudoinversa Moore-Penrose calculata cu SVD (Cursul 9)
-#   3) factorizarea QR + substitutie inversa (Cursul 10)
-# + PCA (analiza componentelor principale) si optimizarea pretului de listare.
+# Ideea: programul primeste 80 de apartamente pentru care stie pretul (datele de antrenare),
+# invata din ele, apoi estimeaza pretul pentru 20 de apartamente noi (datele de test).
+# Comparam 3 tipuri de AI:
+#   1) AI bazat pe reguli:   o regula simpla, pretul mediu pe metru patrat
+#   2) AI bazat pe exemple:  k cei mai apropiati vecini (k-NN)
+#   3) AI care invata ponderi: regresie liniara, metoda celor mai mici patrate
 #
 # Rulare: python main.py
 
 import numpy as np
 import matplotlib.pyplot as plt
 
-np.random.seed(2026)
+# ------------------------------------------------------------
+# 1. Datele de antrenare: 80 de apartamente cu pretul cunoscut (euro)
+#    suprafata = metri patrati, vechime = ani, distanta = km pana la centru
+# ------------------------------------------------------------
+antrenare = {
+    "A01": {"suprafata": 71, "camere": 3, "vechime": 22, "distanta": 1.9, "pret": 85400},
+    "A02": {"suprafata": 61, "camere": 2, "vechime": 16, "distanta": 4.8, "pret": 66600},
+    "A03": {"suprafata": 90, "camere": 3, "vechime": 16, "distanta": 5.6, "pret": 101900},
+    "A04": {"suprafata": 85, "camere": 3, "vechime": 21, "distanta": 4.4, "pret": 99800},
+    "A05": {"suprafata": 89, "camere": 3, "vechime": 22, "distanta": 4.0, "pret": 102800},
+    "A06": {"suprafata": 47, "camere": 2, "vechime": 3, "distanta": 4.6, "pret": 53800},
+    "A07": {"suprafata": 70, "camere": 3, "vechime": 39, "distanta": 2.9, "pret": 77600},
+    "A08": {"suprafata": 89, "camere": 3, "vechime": 19, "distanta": 3.4, "pret": 98500},
+    "A09": {"suprafata": 66, "camere": 2, "vechime": 9, "distanta": 3.3, "pret": 77200},
+    "A10": {"suprafata": 42, "camere": 1, "vechime": 23, "distanta": 5.2, "pret": 45200},
+    "A11": {"suprafata": 59, "camere": 3, "vechime": 7, "distanta": 3.1, "pret": 79700},
+    "A12": {"suprafata": 71, "camere": 3, "vechime": 26, "distanta": 3.2, "pret": 90000},
+    "A13": {"suprafata": 95, "camere": 4, "vechime": 4, "distanta": 1.1, "pret": 111800},
+    "A14": {"suprafata": 32, "camere": 1, "vechime": 22, "distanta": 3.2, "pret": 40400},
+    "A15": {"suprafata": 69, "camere": 3, "vechime": 4, "distanta": 0.9, "pret": 88800},
+    "A16": {"suprafata": 63, "camere": 3, "vechime": 3, "distanta": 5.7, "pret": 75600},
+    "A17": {"suprafata": 98, "camere": 3, "vechime": 1, "distanta": 3.0, "pret": 120100},
+    "A18": {"suprafata": 87, "camere": 3, "vechime": 6, "distanta": 5.6, "pret": 102900},
+    "A19": {"suprafata": 92, "camere": 4, "vechime": 48, "distanta": 5.1, "pret": 103100},
+    "A20": {"suprafata": 57, "camere": 2, "vechime": 20, "distanta": 5.0, "pret": 70500},
+    "A21": {"suprafata": 68, "camere": 2, "vechime": 37, "distanta": 2.8, "pret": 74300},
+    "A22": {"suprafata": 76, "camere": 3, "vechime": 25, "distanta": 3.1, "pret": 90000},
+    "A23": {"suprafata": 62, "camere": 3, "vechime": 50, "distanta": 4.4, "pret": 69300},
+    "A24": {"suprafata": 43, "camere": 2, "vechime": 44, "distanta": 0.5, "pret": 57800},
+    "A25": {"suprafata": 49, "camere": 1, "vechime": 40, "distanta": 5.8, "pret": 43700},
+    "A26": {"suprafata": 63, "camere": 2, "vechime": 16, "distanta": 4.3, "pret": 74600},
+    "A27": {"suprafata": 79, "camere": 3, "vechime": 5, "distanta": 2.2, "pret": 92000},
+    "A28": {"suprafata": 82, "camere": 2, "vechime": 26, "distanta": 4.1, "pret": 94800},
+    "A29": {"suprafata": 50, "camere": 2, "vechime": 49, "distanta": 1.5, "pret": 61100},
+    "A30": {"suprafata": 47, "camere": 1, "vechime": 36, "distanta": 5.2, "pret": 46400},
+    "A31": {"suprafata": 85, "camere": 3, "vechime": 41, "distanta": 4.9, "pret": 93800},
+    "A32": {"suprafata": 61, "camere": 2, "vechime": 44, "distanta": 1.4, "pret": 67700},
+    "A33": {"suprafata": 56, "camere": 3, "vechime": 11, "distanta": 2.1, "pret": 67900},
+    "A34": {"suprafata": 62, "camere": 2, "vechime": 45, "distanta": 2.7, "pret": 64300},
+    "A35": {"suprafata": 86, "camere": 3, "vechime": 33, "distanta": 1.1, "pret": 107100},
+    "A36": {"suprafata": 69, "camere": 3, "vechime": 31, "distanta": 0.4, "pret": 86900},
+    "A37": {"suprafata": 40, "camere": 1, "vechime": 17, "distanta": 0.8, "pret": 57700},
+    "A38": {"suprafata": 46, "camere": 2, "vechime": 29, "distanta": 0.9, "pret": 64200},
+    "A39": {"suprafata": 96, "camere": 3, "vechime": 10, "distanta": 3.2, "pret": 118300},
+    "A40": {"suprafata": 100, "camere": 4, "vechime": 34, "distanta": 2.5, "pret": 118100},
+    "A41": {"suprafata": 42, "camere": 2, "vechime": 34, "distanta": 1.8, "pret": 52800},
+    "A42": {"suprafata": 63, "camere": 3, "vechime": 15, "distanta": 2.6, "pret": 80900},
+    "A43": {"suprafata": 46, "camere": 1, "vechime": 14, "distanta": 4.6, "pret": 53700},
+    "A44": {"suprafata": 99, "camere": 4, "vechime": 46, "distanta": 4.3, "pret": 104100},
+    "A45": {"suprafata": 98, "camere": 4, "vechime": 2, "distanta": 0.4, "pret": 126300},
+    "A46": {"suprafata": 40, "camere": 2, "vechime": 7, "distanta": 1.2, "pret": 53000},
+    "A47": {"suprafata": 100, "camere": 4, "vechime": 29, "distanta": 5.5, "pret": 111400},
+    "A48": {"suprafata": 81, "camere": 3, "vechime": 49, "distanta": 5.3, "pret": 89900},
+    "A49": {"suprafata": 60, "camere": 2, "vechime": 32, "distanta": 4.7, "pret": 63900},
+    "A50": {"suprafata": 45, "camere": 2, "vechime": 42, "distanta": 4.5, "pret": 45800},
+    "A51": {"suprafata": 46, "camere": 2, "vechime": 19, "distanta": 1.9, "pret": 58900},
+    "A52": {"suprafata": 50, "camere": 2, "vechime": 46, "distanta": 0.4, "pret": 65500},
+    "A53": {"suprafata": 33, "camere": 1, "vechime": 25, "distanta": 1.6, "pret": 44200},
+    "A54": {"suprafata": 38, "camere": 1, "vechime": 7, "distanta": 1.5, "pret": 54300},
+    "A55": {"suprafata": 46, "camere": 2, "vechime": 11, "distanta": 1.2, "pret": 68600},
+    "A56": {"suprafata": 51, "camere": 2, "vechime": 3, "distanta": 3.6, "pret": 61100},
+    "A57": {"suprafata": 86, "camere": 3, "vechime": 37, "distanta": 2.0, "pret": 98500},
+    "A58": {"suprafata": 44, "camere": 2, "vechime": 35, "distanta": 1.2, "pret": 54800},
+    "A59": {"suprafata": 100, "camere": 4, "vechime": 28, "distanta": 1.5, "pret": 121300},
+    "A60": {"suprafata": 65, "camere": 2, "vechime": 1, "distanta": 1.1, "pret": 85200},
+    "A61": {"suprafata": 41, "camere": 1, "vechime": 34, "distanta": 5.7, "pret": 36100},
+    "A62": {"suprafata": 79, "camere": 3, "vechime": 49, "distanta": 5.9, "pret": 82200},
+    "A63": {"suprafata": 46, "camere": 2, "vechime": 47, "distanta": 4.8, "pret": 44500},
+    "A64": {"suprafata": 65, "camere": 3, "vechime": 33, "distanta": 1.8, "pret": 83100},
+    "A65": {"suprafata": 85, "camere": 3, "vechime": 42, "distanta": 2.4, "pret": 100100},
+    "A66": {"suprafata": 43, "camere": 2, "vechime": 6, "distanta": 3.8, "pret": 54700},
+    "A67": {"suprafata": 90, "camere": 4, "vechime": 33, "distanta": 4.1, "pret": 99200},
+    "A68": {"suprafata": 58, "camere": 2, "vechime": 24, "distanta": 3.5, "pret": 69700},
+    "A69": {"suprafata": 73, "camere": 2, "vechime": 22, "distanta": 1.3, "pret": 93800},
+    "A70": {"suprafata": 40, "camere": 2, "vechime": 18, "distanta": 3.6, "pret": 51900},
+    "A71": {"suprafata": 46, "camere": 1, "vechime": 19, "distanta": 1.2, "pret": 59400},
+    "A72": {"suprafata": 39, "camere": 1, "vechime": 32, "distanta": 3.2, "pret": 38200},
+    "A73": {"suprafata": 30, "camere": 1, "vechime": 43, "distanta": 5.1, "pret": 23000},
+    "A74": {"suprafata": 60, "camere": 2, "vechime": 20, "distanta": 3.1, "pret": 71200},
+    "A75": {"suprafata": 42, "camere": 2, "vechime": 42, "distanta": 1.0, "pret": 53000},
+    "A76": {"suprafata": 99, "camere": 4, "vechime": 48, "distanta": 0.6, "pret": 117100},
+    "A77": {"suprafata": 75, "camere": 3, "vechime": 24, "distanta": 3.3, "pret": 92200},
+    "A78": {"suprafata": 87, "camere": 3, "vechime": 2, "distanta": 2.4, "pret": 102300},
+    "A79": {"suprafata": 40, "camere": 2, "vechime": 1, "distanta": 1.3, "pret": 47300},
+    "A80": {"suprafata": 42, "camere": 2, "vechime": 35, "distanta": 1.4, "pret": 48400},
+}
 
-NUME_VARIABILE = ["suprafata (m2)", "camere", "etaj", "vechime (ani)",
-                  "distanta centru (km)", "renovat (0/1)"]
+# ------------------------------------------------------------
+# 2. Datele de test: 20 de apartamente noi
+#    Pretul real NU este folosit la invatare, doar la final, ca sa verificam estimarea.
+# ------------------------------------------------------------
+test = {
+    "T01": {"suprafata": 32, "camere": 2, "vechime": 47, "distanta": 5.2, "pret": 26400},
+    "T02": {"suprafata": 99, "camere": 4, "vechime": 43, "distanta": 4.8, "pret": 102000},
+    "T03": {"suprafata": 39, "camere": 1, "vechime": 44, "distanta": 2.3, "pret": 48400},
+    "T04": {"suprafata": 48, "camere": 2, "vechime": 38, "distanta": 4.6, "pret": 62800},
+    "T05": {"suprafata": 84, "camere": 4, "vechime": 23, "distanta": 2.3, "pret": 95400},
+    "T06": {"suprafata": 82, "camere": 4, "vechime": 42, "distanta": 1.1, "pret": 97400},
+    "T07": {"suprafata": 82, "camere": 3, "vechime": 28, "distanta": 3.7, "pret": 91400},
+    "T08": {"suprafata": 92, "camere": 4, "vechime": 33, "distanta": 2.1, "pret": 110200},
+    "T09": {"suprafata": 67, "camere": 2, "vechime": 28, "distanta": 1.8, "pret": 79600},
+    "T10": {"suprafata": 65, "camere": 3, "vechime": 30, "distanta": 0.6, "pret": 87600},
+    "T11": {"suprafata": 86, "camere": 2, "vechime": 43, "distanta": 0.9, "pret": 94700},
+    "T12": {"suprafata": 40, "camere": 2, "vechime": 23, "distanta": 3.7, "pret": 57600},
+    "T13": {"suprafata": 68, "camere": 3, "vechime": 39, "distanta": 1.9, "pret": 83900},
+    "T14": {"suprafata": 64, "camere": 3, "vechime": 12, "distanta": 1.8, "pret": 79000},
+    "T15": {"suprafata": 61, "camere": 2, "vechime": 26, "distanta": 1.4, "pret": 69400},
+    "T16": {"suprafata": 80, "camere": 3, "vechime": 3, "distanta": 0.8, "pret": 103900},
+    "T17": {"suprafata": 90, "camere": 3, "vechime": 42, "distanta": 2.9, "pret": 95000},
+    "T18": {"suprafata": 71, "camere": 3, "vechime": 24, "distanta": 4.1, "pret": 78500},
+    "T19": {"suprafata": 95, "camere": 4, "vechime": 37, "distanta": 3.2, "pret": 109400},
+    "T20": {"suprafata": 38, "camere": 2, "vechime": 16, "distanta": 3.2, "pret": 53700},
+}
+
+ATRIBUTE = ["suprafata", "camere", "vechime", "distanta"]
 
 
 # ------------------------------------------------------------
-# 1. Datele: 100 de apartamente simulate (pe modelul anunturilor reale)
+# Metoda 1: AI bazat pe reguli
+# Regula: pret = suprafata * (pretul mediu pe m2 din datele de antrenare)
 # ------------------------------------------------------------
-def genereaza_date(n=100):
-    suprafata = np.random.uniform(30, 110, n).round()
-    camere = np.clip(np.round(suprafata / 28 + np.random.normal(0, 0.4, n)), 1, 4)
-    etaj = np.random.randint(0, 11, n)
-    vechime = np.random.randint(1, 61, n)                 # 2026 - anul constructiei
-    distanta = np.random.uniform(0.3, 6, n).round(1)
-    renovat = np.random.randint(0, 2, n)
-
-    # pretul "real" (euro) = combinatie liniara + negociere / factori nemasurati
-    pret = (15000 + 1100 * suprafata + 2500 * camere - 700 * etaj
-            - 250 * vechime - 4500 * distanta + 7000 * renovat
-            + np.random.normal(0, 6000, n))
-    pret = np.round(pret, -2)
-
-    date = np.column_stack([suprafata, camere, etaj, vechime, distanta, renovat])
-    return date, pret
+def pret_mediu_pe_m2(date):
+    total_pret = 0
+    total_suprafata = 0
+    for cod in date:
+        total_pret = total_pret + date[cod]["pret"]
+        total_suprafata = total_suprafata + date[cod]["suprafata"]
+    return total_pret / total_suprafata
 
 
-def salveaza_csv(date, pret, fisier="apartamente_satu_mare.csv"):
-    with open(fisier, "w", encoding="utf-8") as f:
-        f.write("suprafata,camere,etaj,vechime,distanta_centru,renovat,pret_euro\n")
-        for i in range(len(pret)):
-            valori = [str(int(v)) if v == int(v) else str(v) for v in date[i]]
-            f.write(",".join(valori) + "," + str(int(pret[i])) + "\n")
-
-
-def matrice_proiectare(date):
-    """X = [1 | caracteristici]: prima coloana de 1 pentru termenul liber."""
-    return np.column_stack([np.ones(len(date)), date])
+def estimeaza_regula(apartament, pret_m2):
+    return apartament["suprafata"] * pret_m2
 
 
 # ------------------------------------------------------------
-# 2. Metoda celor mai mici patrate in 3 moduri
+# Metoda 2: AI bazat pe exemple - k cei mai apropiati vecini (k-NN)
+# Cautam cele mai asemanatoare k apartamente din antrenare (distanta euclidiana)
+# si folosim pretul lor mediu pe m2.
 # ------------------------------------------------------------
-def ecuatii_normale(X, y):
-    G = X.T @ X                      # matricea Gram
-    return np.linalg.solve(G, X.T @ y), G
+def valori_maxime(date):
+    maxime = {}
+    for a in ATRIBUTE:
+        maxime[a] = max(date[cod][a] for cod in date)
+    return maxime
 
 
-def pseudoinversa_svd(X, y):
-    """beta = X^+ y, unde X^+ = V * Sigma^+ * U^T."""
-    U, s, VT = np.linalg.svd(X, full_matrices=False)
-    s_plus = np.array([1 / v if v > 1e-10 * s[0] else 0 for v in s])
-    X_plus = VT.T @ np.diag(s_plus) @ U.T
-    return X_plus @ y, X_plus, s
+def distanta_euclidiana(ap1, ap2, maxime):
+    # fiecare atribut este impartit la maximul lui, ca toate sa aiba aceeasi importanta
+    suma = 0
+    for a in ATRIBUTE:
+        diferenta = (ap1[a] - ap2[a]) / maxime[a]
+        suma = suma + diferenta ** 2
+    return np.sqrt(suma)
 
 
-def substitutie_inversa(R, b):
-    """Rezolva R x = b cand R este superior triunghiulara."""
-    n = len(b)
-    x = np.zeros(n)
-    for i in range(n - 1, -1, -1):
-        x[i] = (b[i] - R[i, i + 1:] @ x[i + 1:]) / R[i, i]
-    return x
-
-
-def metoda_qr(X, y):
-    Q, R = np.linalg.qr(X)           # X = Q R, Q are coloane ortonormale
-    return substitutie_inversa(R, Q.T @ y)
-
-
-# ------------------------------------------------------------
-# 3. Evaluarea modelului
-# ------------------------------------------------------------
-def metrici(y_real, y_prezis):
-    e = y_real - y_prezis
-    mae = np.mean(np.abs(e))
-    rmse = np.sqrt(np.mean(e ** 2))
-    r2 = 1 - np.sum(e ** 2) / np.sum((y_real - np.mean(y_real)) ** 2)
-    return mae, rmse, r2
+def estimeaza_knn(apartament, date, maxime, k=5):
+    distante = []
+    for cod in date:
+        d = distanta_euclidiana(apartament, date[cod], maxime)
+        distante.append((d, cod))
+    distante.sort()                          # cele mai mici distante primele
+    vecini = distante[:k]
+    pret_m2 = 0
+    for d, cod in vecini:
+        pret_m2 = pret_m2 + date[cod]["pret"] / date[cod]["suprafata"]
+    pret_m2 = pret_m2 / k
+    return apartament["suprafata"] * pret_m2, [cod for d, cod in vecini]
 
 
 # ------------------------------------------------------------
-# 4. PCA pe datele standardizate
+# Metoda 3: regresie liniara (metoda celor mai mici patrate)
+# Modelul: pret = b0 + b1*suprafata + b2*camere + b3*vechime + b4*distanta
+# Scris cu matrice: y = X * b. Cautam b care face eroarea ||X*b - y||^2 minima.
+# Solutia: ecuatiile normale  (X^T X) b = X^T y
 # ------------------------------------------------------------
-def pca(date):
-    Z = (date - date.mean(axis=0)) / date.std(axis=0)
-    U, s, VT = np.linalg.svd(Z, full_matrices=False)
-    varianta = s ** 2 / np.sum(s ** 2)
-    return varianta, VT
+def construieste_matrici(date):
+    X = []
+    y = []
+    for cod in date:
+        linie = [1]                          # 1 pentru termenul liber b0
+        for a in ATRIBUTE:
+            linie.append(date[cod][a])
+        X.append(linie)
+        y.append(date[cod]["pret"])
+    return np.array(X, dtype=float), np.array(y, dtype=float)
+
+
+def antreneaza_regresie(date):
+    X, y = construieste_matrici(date)
+    G = X.T @ X                              # matricea Gram (5 x 5)
+    print("Matricea X are", X.shape[0], "linii si", X.shape[1], "coloane")
+    print("det(X^T X) =", "%.3e" % np.linalg.det(G), "-> diferit de 0, deci sistemul are solutie unica")
+    b = np.linalg.solve(G, X.T @ y)          # rezolvam (X^T X) b = X^T y
+    return b
+
+
+def estimeaza_regresie(apartament, b):
+    pret = b[0]
+    for i in range(len(ATRIBUTE)):
+        pret = pret + b[i + 1] * apartament[ATRIBUTE[i]]
+    return pret
 
 
 # ------------------------------------------------------------
-# 5. Pretul optim de listare
-#    p = pretul cerut, p_est = pretul estimat de model, r = p / p_est
-#    probabilitatea de vanzare in 30 de zile: q(r) = q0 - a (r - 1)
-#    daca nu se vinde, apartamentul se vinde mai tarziu la p_est, cu un cost c
-#    valoarea asteptata: V(r) = q(r) * r + (1 - q(r)) * (1 - c)   (in unitati de p_est)
-#    V'(r) = 0  =>  r* = 1 + q0 / (2a) - c / 2
+# Evaluare: cat de mult greseste fiecare metoda pe datele de test
 # ------------------------------------------------------------
-Q0 = 0.80     # sansa de vanzare in 30 de zile la pretul corect
-A = 8.0       # fiecare 1% peste pret scade sansa cu 8 puncte procentuale
-C = 0.03      # costul asteptarii (rate, utilitati, negociere): 3% din pret
-
-
-def valoare_asteptata(r):
-    q = np.clip(Q0 - A * (r - 1), 0, 1)
-    return q * r + (1 - q) * (1 - C)
-
-
-def raport_optim():
-    return 1 + Q0 / (2 * A) - C / 2
+def eroare_medie(reale, estimate):
+    erori = [abs(r - e) for r, e in zip(reale, estimate)]
+    procente = [abs(r - e) / r * 100 for r, e in zip(reale, estimate)]
+    return sum(erori) / len(erori), sum(procente) / len(procente)
 
 
 # ------------------------------------------------------------
 # Programul principal
 # ------------------------------------------------------------
 def main():
-    date, pret = genereaza_date()
-    salveaza_csv(date, pret)
+    print("=== ANTRENARE ===")
+    print("Apartamente de antrenare:", len(antrenare), "| apartamente de test:", len(test))
 
-    # 80 de apartamente pentru antrenare, 20 pentru testare
-    X = matrice_proiectare(date)
-    X_antr, y_antr = X[:80], pret[:80]
-    X_test, y_test = X[80:], pret[80:]
+    # 1) regula
+    pret_m2 = pret_mediu_pe_m2(antrenare)
+    print("\n1) Regula: pretul mediu pe m2 este", round(pret_m2), "euro")
 
-    print("=== 1. Datele ===")
-    print(f"{len(pret)} apartamente, pret mediu {pret.mean():,.0f} euro, "
-          f"pret mediu pe m2 {np.mean(pret / date[:, 0]):,.0f} euro")
+    # 2) k-NN nu are nevoie de antrenare: tine minte exemplele
+    maxime = valori_maxime(antrenare)
+    print("2) k-NN: memoreaza cele", len(antrenare), "de exemple (k = 5 vecini)")
 
-    # --- cele trei metode ---
-    beta_n, G = ecuatii_normale(X_antr, y_antr)
-    beta_p, X_plus, s = pseudoinversa_svd(X_antr, y_antr)
-    beta_q = metoda_qr(X_antr, y_antr)
+    # 3) regresie
+    print("3) Regresie liniara:")
+    b = antreneaza_regresie(antrenare)
+    print("   pret = %.0f + %.0f*suprafata + %.0f*camere + (%.0f)*vechime + (%.0f)*distanta"
+          % (b[0], b[1], b[2], b[3], b[4]))
+    print("   Ce a invatat: fiecare m2 adauga %.0f euro, fiecare km de centru scade pretul cu %.0f euro"
+          % (b[1], -b[4]))
 
-    print("\n=== 2. Metoda celor mai mici patrate ===")
-    print(f"det(G) = {np.linalg.det(G):.3e}  (diferit de 0, deci G este inversabila)")
-    print(f"cond(X) = {s[0] / s[-1]:,.1f}")
-    print(f"cond(G) = {np.linalg.cond(G):,.1f}   (= cond(X)^2 = {(s[0] / s[-1]) ** 2:,.1f})")
-    print("\nCoeficienti (euro):")
-    print(f"{'variabila':<22}{'ec. normale':>14}{'pseudoinversa':>15}{'QR':>14}")
-    for nume, a, b, c in zip(["termen liber"] + NUME_VARIABILE, beta_n, beta_p, beta_q):
-        print(f"{nume:<22}{a:>14,.1f}{b:>15,.1f}{c:>14,.1f}")
-    print(f"\ndiferenta maxima pseudoinversa - QR: {np.max(np.abs(beta_p - beta_q)):.2e}")
-    print(f"diferenta maxima ec. normale - QR:   {np.max(np.abs(beta_n - beta_q)):.2e}")
+    print("\n=== TESTARE PE CELE 20 DE APARTAMENTE NOI ===")
+    print("%-4s %6s %8s %10s %10s %10s" % ("cod", "m2", "real", "regula", "k-NN", "regresie"))
+    reale, est_regula, est_knn, est_regresie = [], [], [], []
+    for cod in test:
+        ap = test[cod]
+        r1 = estimeaza_regula(ap, pret_m2)
+        r2, vecini = estimeaza_knn(ap, antrenare, maxime)
+        r3 = estimeaza_regresie(ap, b)
+        reale.append(ap["pret"])
+        est_regula.append(r1)
+        est_knn.append(r2)
+        est_regresie.append(r3)
+        print("%-4s %6d %8d %10.0f %10.0f %10.0f" % (cod, ap["suprafata"], ap["pret"], r1, r2, r3))
 
-    # verificarea conditiilor Penrose pentru X^+
-    print("\nConditiile Penrose pentru X^+ (eroare maxima):")
-    print(f"  X X+ X = X        : {np.max(np.abs(X_antr @ X_plus @ X_antr - X_antr)):.1e}")
-    print(f"  X+ X X+ = X+      : {np.max(np.abs(X_plus @ X_antr @ X_plus - X_plus)):.1e}")
-    print(f"  (X X+)^T = X X+   : {np.max(np.abs((X_antr @ X_plus).T - X_antr @ X_plus)):.1e}")
-    print(f"  (X+ X)^T = X+ X   : {np.max(np.abs((X_plus @ X_antr).T - X_plus @ X_antr)):.1e}")
+    print("\n=== REZULTATE ===")
+    for nume, estimate in [("Regula", est_regula), ("k-NN", est_knn), ("Regresie", est_regresie)]:
+        mae, procent = eroare_medie(reale, estimate)
+        print("%-9s eroare medie: %6.0f euro (%.1f%%)" % (nume, mae, procent))
 
-    # --- evaluare ---
-    mae_a, rmse_a, r2_a = metrici(y_antr, X_antr @ beta_q)
-    mae_t, rmse_t, r2_t = metrici(y_test, X_test @ beta_q)
-    print("\n=== 3. Evaluare ===")
-    print(f"antrenare: MAE = {mae_a:,.0f} euro, RMSE = {rmse_a:,.0f} euro, R2 = {r2_a:.3f}")
-    print(f"testare:   MAE = {mae_t:,.0f} euro, RMSE = {rmse_t:,.0f} euro, R2 = {r2_t:.3f}")
-    print(f"eroare medie relativa pe test: {np.mean(np.abs(y_test - X_test @ beta_q) / y_test):.1%}")
+    # exemplu explicat pentru primul apartament de test
+    ap = test["T01"]
+    pret, vecini = estimeaza_knn(ap, antrenare, maxime)
+    print("\nExemplu T01:", ap)
+    print("Cele mai asemanatoare apartamente din antrenare:", vecini)
 
-    # --- PCA ---
-    varianta, VT = pca(date)
-    print("\n=== 4. PCA ===")
-    for k in range(len(varianta)):
-        print(f"PC{k + 1}: {varianta[k]:.1%} din varianta (cumulat {np.sum(varianta[:k + 1]):.1%})")
-    print("Ponderile in PC1:")
-    for nume, w in zip(NUME_VARIABILE, VT[0]):
-        print(f"  {nume:<22}{w:+.3f}")
-    print("Ponderile in PC6 (directia cu varianta cea mai mica):")
-    for nume, w in zip(NUME_VARIABILE, VT[-1]):
-        print(f"  {nume:<22}{w:+.3f}")
-    print(f"corelatia suprafata - camere: {np.corrcoef(date[:, 0], date[:, 1])[0, 1]:.3f}")
-
-    # --- pretul de listare pentru un apartament nou ---
-    nou = np.array([1, 62, 2, 3, 35, 1.8, 1])      # 62 m2, 2 camere, etaj 3, 35 ani, 1.8 km, renovat
-    p_est = nou @ beta_q
-    r_opt = raport_optim()
-    print("\n=== 5. Pretul optim de listare ===")
-    print("Apartament: 62 m2, 2 camere, etaj 3, vechime 35 ani, 1.8 km de centru, renovat")
-    print(f"pret estimat de model: {p_est:,.0f} euro  (+/- {rmse_t:,.0f} euro)")
-    print(f"r* = 1 + q0/(2a) - c/2 = {r_opt:.4f}  ->  listare cu {r_opt - 1:.1%} peste estimare")
-    print(f"pret recomandat de listare: {r_opt * p_est:,.0f} euro")
-    print(f"sansa de vanzare in 30 de zile: {Q0 - A * (r_opt - 1):.0%}")
-    print(f"valoare asteptata: {valoare_asteptata(r_opt):.4f} * p_est "
-          f"(la pretul estimat: {valoare_asteptata(1.0):.4f} * p_est)")
-
-    # --- grafice ---
-    plt.figure(figsize=(5.5, 4.5))
-    plt.scatter(y_antr / 1000, X_antr @ beta_q / 1000, s=18, label="antrenare")
-    plt.scatter(y_test / 1000, X_test @ beta_q / 1000, s=28, marker="s", label="testare")
-    lim = [pret.min() / 1000 - 5, pret.max() / 1000 + 5]
-    plt.plot(lim, lim, "k--", linewidth=1)
+    # grafic: pret real vs pret estimat
+    plt.figure(figsize=(6, 5))
+    plt.scatter(np.array(reale) / 1000, np.array(est_regula) / 1000, label="regula", marker="x")
+    plt.scatter(np.array(reale) / 1000, np.array(est_knn) / 1000, label="k-NN", marker="s")
+    plt.scatter(np.array(reale) / 1000, np.array(est_regresie) / 1000, label="regresie", marker="o")
+    plt.plot([20, 120], [20, 120], "k--", linewidth=1, label="estimare perfecta")
     plt.xlabel("pret real (mii euro)")
     plt.ylabel("pret estimat (mii euro)")
-    plt.title("Pret real vs. pret estimat")
+    plt.title("Apartamentele de test: real vs. estimat")
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig("grafic_predictie.png", dpi=150)
-
-    plt.figure(figsize=(5.5, 4))
-    plt.bar([f"PC{k + 1}" for k in range(len(varianta))], varianta * 100)
-    plt.plot(range(len(varianta)), np.cumsum(varianta) * 100, "ro-", label="cumulat")
-    plt.ylabel("% din varianta")
-    plt.title("PCA: varianta explicata")
-    plt.legend()
-    plt.grid(alpha=0.3, axis="y")
-    plt.tight_layout()
-    plt.savefig("grafic_pca.png", dpi=150)
-
-    r = np.linspace(0.95, 1.12, 300)
-    plt.figure(figsize=(5.5, 4))
-    plt.plot((r - 1) * 100, valoare_asteptata(r))
-    plt.axvline((r_opt - 1) * 100, color="r", linestyle="--", label=f"optim: +{(r_opt - 1) * 100:.1f}%")
-    plt.xlabel("pret cerut peste estimare (%)")
-    plt.ylabel("valoare asteptata (x pret estimat)")
-    plt.title("Alegerea pretului de listare")
-    plt.legend()
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-    plt.savefig("grafic_pret_optim.png", dpi=150)
-
-    print("\nAm salvat apartamente_satu_mare.csv si graficele .png")
+    plt.savefig("grafic_test.png", dpi=150)
+    print("\nAm salvat graficul in grafic_test.png")
 
 
-if __name__ == "__main__":
-    main()
+main()
