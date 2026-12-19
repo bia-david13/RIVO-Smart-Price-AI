@@ -5,7 +5,7 @@ Estimarea prețului apartamentelor și recomandarea prețului optim de listare p
 **Universitate:** Academia de Studii Economice din București (ASE)  
 **Facultate:** Cibernetică, Statistică și Informatică Economică (CSIE)  
 **Disciplina:** Matematici fundamentale pentru inteligență artificială I (Anul I)  
-**Student:** David Bianca
+**Student:** David Bianca  
 **Profesor coordonator:** Covei Dragoș Pătru
 
 ## Descrierea proiectului
