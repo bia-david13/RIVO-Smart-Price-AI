@@ -19,7 +19,7 @@ De obicei prețul se alege comparând „după ochi” cu alte anunțuri. În ac
 
 ## 2. Datele
 
-Datele sunt **simulate** (generate de mine, cu valori apropiate de prețurile din Satu Mare; nu sunt vânzări reale). Sunt scrise direct în `main.py`, în două dicționare Python, ca la seminar:
+Datele sunt **simulate** (generate de mine, cu valori apropiate de prețurile din Satu Mare; nu sunt vânzări reale). Sunt scrise direct în `main.py`, în două dicționare Python:
 
 | Dicționar | Câte apartamente | La ce folosește |
 |---|---|---|
