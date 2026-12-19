@@ -1,15 +1,22 @@
-# Estimarea pretului de vanzare al apartamentelor din Satu Mare
-# Un AI care invata din exemple (invatare supervizata)
+# RIVO Smart Price AI
+# Estimarea pretului corect de vanzare al unui apartament din Satu Mare
+# printr-o problema de optimizare (metoda celor mai mici patrate)
 #
 # Disciplina: Matematici fundamentale pentru inteligenta artificiala I (ASE)
 # Student: David Bianca
 #
-# Ideea: programul primeste 80 de apartamente pentru care stie pretul (datele de antrenare),
-# invata din ele, apoi estimeaza pretul pentru 20 de apartamente noi (datele de test).
-# Comparam 3 tipuri de AI:
-#   1) AI bazat pe reguli:   o regula simpla, pretul mediu pe metru patrat
-#   2) AI bazat pe exemple:  k cei mai apropiati vecini (k-NN)
-#   3) AI care invata ponderi: regresie liniara, metoda celor mai mici patrate
+# Problema reala: agentia RIVO Imobiliare trebuie sa stabileasca pretul de listare.
+# Un pret prea mare tine apartamentul luni pe piata, unul prea mic il face pe proprietar sa piarda bani.
+#
+# Modelul: pret = w0 + w1*suprafata + w2*camere + w3*vechime + w4*distanta
+# AI-ul "invata" ponderile w din 80 de vanzari, rezolvand problema de optimizare
+#       minimizeaza E(w) = ||A w - b||^2
+# Concepte din curs folosite:
+#   Curs 1  - matricea de date A (o linie = un apartament, o coloana = un atribut), rangul
+#   Curs 6  - metoda celor mai mici patrate, ecuatiile normale A^T A w = A^T b
+#   Curs 7  - functionala patratica, criteriul lui Sylvester (minimul exista si e unic)
+#   Curs 9  - pseudoinversa Moore-Penrose, w = A+ b (verificare)
+#   Curs 10 - factorizarea Cholesky A^T A = L L^T, rezolvarea prin substitutie
 #
 # Rulare: python main.py
 
@@ -17,8 +24,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # ------------------------------------------------------------
-# 1. Datele de antrenare: 80 de apartamente cu pretul cunoscut (euro)
-#    suprafata = metri patrati, vechime = ani, distanta = km pana la centru
+# 1. Datele de antrenare: 80 de apartamente vandute (pretul este cunoscut, in euro)
+#    suprafata = m2, vechime = ani, distanta = km pana la centru
 # ------------------------------------------------------------
 antrenare = {
     "A01": {"suprafata": 71, "camere": 3, "vechime": 22, "distanta": 1.9, "pret": 85400},
@@ -105,7 +112,7 @@ antrenare = {
 
 # ------------------------------------------------------------
 # 2. Datele de test: 20 de apartamente noi
-#    Pretul real NU este folosit la invatare, doar la final, ca sa verificam estimarea.
+#    Pretul real NU este folosit la invatare, doar la final, pentru verificare.
 # ------------------------------------------------------------
 test = {
     "T01": {"suprafata": 32, "camere": 2, "vechime": 47, "distanta": 5.2, "pret": 26400},
@@ -133,163 +140,154 @@ test = {
 ATRIBUTE = ["suprafata", "camere", "vechime", "distanta"]
 
 
-# ------------------------------------------------------------
-# Metoda 1: AI bazat pe reguli
-# Regula: pret = suprafata * (pretul mediu pe m2 din datele de antrenare)
-# ------------------------------------------------------------
-def pret_mediu_pe_m2(date):
-    total_pret = 0
-    total_suprafata = 0
+def matricea_de_date(date):
+    """Construieste matricea A (cu o coloana de 1 pentru w0) si vectorul b al preturilor."""
+    A = []
+    b = []
     for cod in date:
-        total_pret = total_pret + date[cod]["pret"]
-        total_suprafata = total_suprafata + date[cod]["suprafata"]
-    return total_pret / total_suprafata
+        linie = [1]
+        for atribut in ATRIBUTE:
+            linie.append(date[cod][atribut])
+        A.append(linie)
+        b.append(date[cod]["pret"])
+    return np.array(A, dtype=float), np.array(b, dtype=float)
 
 
-def estimeaza_regula(apartament, pret_m2):
-    return apartament["suprafata"] * pret_m2
+def criteriul_sylvester(G):
+    """G e pozitiv definita daca toti minorii principali sunt > 0 (Curs 7)."""
+    minori = []
+    for k in range(1, len(G) + 1):
+        minori.append(np.linalg.det(G[:k, :k]))
+    return minori
 
 
-# ------------------------------------------------------------
-# Metoda 2: AI bazat pe exemple - k cei mai apropiati vecini (k-NN)
-# Cautam cele mai asemanatoare k apartamente din antrenare (distanta euclidiana)
-# si folosim pretul lor mediu pe m2.
-# ------------------------------------------------------------
-def valori_maxime(date):
-    maxime = {}
-    for a in ATRIBUTE:
-        maxime[a] = max(date[cod][a] for cod in date)
-    return maxime
+def cholesky(G):
+    """Factorizarea Cholesky G = L * L^T, cu L inferior triunghiulara (Curs 10)."""
+    n = len(G)
+    L = np.zeros((n, n))
+    for i in range(n):
+        for j in range(i + 1):
+            suma = 0
+            for k in range(j):
+                suma = suma + L[i][k] * L[j][k]
+            if i == j:
+                L[i][i] = np.sqrt(G[i][i] - suma)
+            else:
+                L[i][j] = (G[i][j] - suma) / L[j][j]
+    return L
 
 
-def distanta_euclidiana(ap1, ap2, maxime):
-    # fiecare atribut este impartit la maximul lui, ca toate sa aiba aceeasi importanta
-    suma = 0
-    for a in ATRIBUTE:
-        diferenta = (ap1[a] - ap2[a]) / maxime[a]
-        suma = suma + diferenta ** 2
-    return np.sqrt(suma)
+def substitutie_inainte(L, c):
+    """Rezolva L y = c (L inferior triunghiulara)."""
+    n = len(c)
+    y = np.zeros(n)
+    for i in range(n):
+        suma = 0
+        for j in range(i):
+            suma = suma + L[i][j] * y[j]
+        y[i] = (c[i] - suma) / L[i][i]
+    return y
 
 
-def estimeaza_knn(apartament, date, maxime, k=5):
-    distante = []
-    for cod in date:
-        d = distanta_euclidiana(apartament, date[cod], maxime)
-        distante.append((d, cod))
-    distante.sort()                          # cele mai mici distante primele
-    vecini = distante[:k]
-    pret_m2 = 0
-    for d, cod in vecini:
-        pret_m2 = pret_m2 + date[cod]["pret"] / date[cod]["suprafata"]
-    pret_m2 = pret_m2 / k
-    return apartament["suprafata"] * pret_m2, [cod for d, cod in vecini]
+def substitutie_inapoi(U, y):
+    """Rezolva U w = y (U superior triunghiulara)."""
+    n = len(y)
+    w = np.zeros(n)
+    for i in range(n - 1, -1, -1):
+        suma = 0
+        for j in range(i + 1, n):
+            suma = suma + U[i][j] * w[j]
+        w[i] = (y[i] - suma) / U[i][i]
+    return w
 
 
-# ------------------------------------------------------------
-# Metoda 3: regresie liniara (metoda celor mai mici patrate)
-# Modelul: pret = b0 + b1*suprafata + b2*camere + b3*vechime + b4*distanta
-# Scris cu matrice: y = X * b. Cautam b care face eroarea ||X*b - y||^2 minima.
-# Solutia: ecuatiile normale  (X^T X) b = X^T y
-# ------------------------------------------------------------
-def construieste_matrici(date):
-    X = []
-    y = []
-    for cod in date:
-        linie = [1]                          # 1 pentru termenul liber b0
-        for a in ATRIBUTE:
-            linie.append(date[cod][a])
-        X.append(linie)
-        y.append(date[cod]["pret"])
-    return np.array(X, dtype=float), np.array(y, dtype=float)
+def eroarea(A, b, w):
+    """Functia pe care o minimizam: E(w) = ||A w - b||^2."""
+    r = A @ w - b
+    return r @ r
 
 
-def antreneaza_regresie(date):
-    X, y = construieste_matrici(date)
-    G = X.T @ X                              # matricea Gram (5 x 5)
-    print("Matricea X are", X.shape[0], "linii si", X.shape[1], "coloane")
-    print("det(X^T X) =", "%.3e" % np.linalg.det(G), "-> diferit de 0, deci sistemul are solutie unica")
-    b = np.linalg.solve(G, X.T @ y)          # rezolvam (X^T X) b = X^T y
-    return b
-
-
-def estimeaza_regresie(apartament, b):
-    pret = b[0]
+def estimeaza(apartament, w):
+    pret = w[0]
     for i in range(len(ATRIBUTE)):
-        pret = pret + b[i + 1] * apartament[ATRIBUTE[i]]
+        pret = pret + w[i + 1] * apartament[ATRIBUTE[i]]
     return pret
 
 
-# ------------------------------------------------------------
-# Evaluare: cat de mult greseste fiecare metoda pe datele de test
-# ------------------------------------------------------------
-def eroare_medie(reale, estimate):
-    erori = [abs(r - e) for r, e in zip(reale, estimate)]
-    procente = [abs(r - e) / r * 100 for r, e in zip(reale, estimate)]
-    return sum(erori) / len(erori), sum(procente) / len(procente)
-
-
-# ------------------------------------------------------------
-# Programul principal
-# ------------------------------------------------------------
 def main():
-    print("=== ANTRENARE ===")
-    print("Apartamente de antrenare:", len(antrenare), "| apartamente de test:", len(test))
+    # --- Pasul 1: matricea de date ---
+    A, b = matricea_de_date(antrenare)
+    print("=== 1. MATRICEA DE DATE ===")
+    print("A are", A.shape[0], "linii (apartamente) si", A.shape[1], "coloane")
+    print("rang(A) =", np.linalg.matrix_rank(A), "-> coloanele sunt liniar independente")
 
-    # 1) regula
-    pret_m2 = pret_mediu_pe_m2(antrenare)
-    print("\n1) Regula: pretul mediu pe m2 este", round(pret_m2), "euro")
+    # --- Pasul 2: problema de optimizare si ecuatiile normale ---
+    # E(w) = w^T (A^T A) w - 2 (A^T b)^T w + b^T b este o functionala patratica.
+    # Gradientul este 2 (A^T A w - A^T b); punem gradientul = 0 => A^T A w = A^T b
+    G = A.T @ A
+    c = A.T @ b
+    print("\n=== 2. OPTIMIZARE: min ||A w - b||^2 ===")
+    print("Ecuatiile normale: (A^T A) w = A^T b, cu A^T A de", G.shape[0], "x", G.shape[1])
 
-    # 2) k-NN nu are nevoie de antrenare: tine minte exemplele
-    maxime = valori_maxime(antrenare)
-    print("2) k-NN: memoreaza cele", len(antrenare), "de exemple (k = 5 vecini)")
+    # --- Pasul 3: criteriul lui Sylvester -> minimul exista si este unic ---
+    minori = criteriul_sylvester(G)
+    print("\n=== 3. CRITERIUL LUI SYLVESTER ===")
+    for k in range(len(minori)):
+        print("  minorul D%d = %.3e" % (k + 1, minori[k]))
+    if all(m > 0 for m in minori):
+        print("Toti minorii sunt > 0 -> A^T A este pozitiv definita -> E(w) are un minim unic")
 
-    # 3) regresie
-    print("3) Regresie liniara:")
-    b = antreneaza_regresie(antrenare)
-    print("   pret = %.0f + %.0f*suprafata + %.0f*camere + (%.0f)*vechime + (%.0f)*distanta"
-          % (b[0], b[1], b[2], b[3], b[4]))
-    print("   Ce a invatat: fiecare m2 adauga %.0f euro, fiecare km de centru scade pretul cu %.0f euro"
-          % (b[1], -b[4]))
+    # --- Pasul 4: rezolvare prin Cholesky ---
+    L = cholesky(G)
+    y = substitutie_inainte(L, c)       # L y = A^T b
+    w = substitutie_inapoi(L.T, y)      # L^T w = y
+    print("\n=== 4. FACTORIZAREA CHOLESKY: A^T A = L L^T ===")
+    print("Verificare ||L L^T - A^T A|| =", "%.1e" % np.linalg.norm(L @ L.T - G))
+    print("Ponderile invatate:")
+    print("  w0 (pret de baza)      = %8.0f euro" % w[0])
+    print("  w1 (pe m2)             = %8.0f euro" % w[1])
+    print("  w2 (pe camera)         = %8.0f euro" % w[2])
+    print("  w3 (pe an de vechime)  = %8.0f euro" % w[3])
+    print("  w4 (pe km de centru)   = %8.0f euro" % w[4])
 
-    print("\n=== TESTARE PE CELE 20 DE APARTAMENTE NOI ===")
-    print("%-4s %6s %8s %10s %10s %10s" % ("cod", "m2", "real", "regula", "k-NN", "regresie"))
-    reale, est_regula, est_knn, est_regresie = [], [], [], []
+    # --- Pasul 5: verificare cu pseudoinversa ---
+    w_pinv = np.linalg.pinv(A) @ b
+    print("\n=== 5. VERIFICARE CU PSEUDOINVERSA w = A+ b ===")
+    print("Diferenta fata de Cholesky:", "%.1e" % np.linalg.norm(w - w_pinv))
+    print("Eroarea minima E(w) = %.3e" % eroarea(A, b, w))
+    print("O alta alegere, de ex. w + 1, da E =", "%.3e" % eroarea(A, b, w + 1), "(mai mare)")
+
+    # --- Pasul 6: AI-ul aplica ce a invatat pe 20 de apartamente noi ---
+    print("\n=== 6. PRETUL ESTIMAT PENTRU CELE 20 DE APARTAMENTE DE TEST ===")
+    print("%-4s %5s %6s %7s %8s %10s %10s %7s" % ("cod", "m2", "camere", "vechime", "distanta",
+                                                 "estimat", "real", "eroare"))
+    reale = []
+    estimate = []
     for cod in test:
         ap = test[cod]
-        r1 = estimeaza_regula(ap, pret_m2)
-        r2, vecini = estimeaza_knn(ap, antrenare, maxime)
-        r3 = estimeaza_regresie(ap, b)
+        pret = estimeaza(ap, w)
         reale.append(ap["pret"])
-        est_regula.append(r1)
-        est_knn.append(r2)
-        est_regresie.append(r3)
-        print("%-4s %6d %8d %10.0f %10.0f %10.0f" % (cod, ap["suprafata"], ap["pret"], r1, r2, r3))
+        estimate.append(pret)
+        eroare = abs(pret - ap["pret"]) / ap["pret"] * 100
+        print("%-4s %5d %6d %7d %8.1f %10.0f %10d %6.1f%%" % (cod, ap["suprafata"], ap["camere"],
+              ap["vechime"], ap["distanta"], pret, ap["pret"], eroare))
 
-    print("\n=== REZULTATE ===")
-    for nume, estimate in [("Regula", est_regula), ("k-NN", est_knn), ("Regresie", est_regresie)]:
-        mae, procent = eroare_medie(reale, estimate)
-        print("%-9s eroare medie: %6.0f euro (%.1f%%)" % (nume, mae, procent))
-
-    # exemplu explicat pentru primul apartament de test
-    ap = test["T01"]
-    pret, vecini = estimeaza_knn(ap, antrenare, maxime)
-    print("\nExemplu T01:", ap)
-    print("Cele mai asemanatoare apartamente din antrenare:", vecini)
+    mae = sum(abs(r - e) for r, e in zip(reale, estimate)) / len(reale)
+    procent = sum(abs(r - e) / r for r, e in zip(reale, estimate)) / len(reale) * 100
+    print("\nEroarea medie pe test: %.0f euro (%.1f%%)" % (mae, procent))
 
     # grafic: pret real vs pret estimat
     plt.figure(figsize=(6, 5))
-    plt.scatter(np.array(reale) / 1000, np.array(est_regula) / 1000, label="regula", marker="x")
-    plt.scatter(np.array(reale) / 1000, np.array(est_knn) / 1000, label="k-NN", marker="s")
-    plt.scatter(np.array(reale) / 1000, np.array(est_regresie) / 1000, label="regresie", marker="o")
-    plt.plot([20, 120], [20, 120], "k--", linewidth=1, label="estimare perfecta")
+    plt.scatter(np.array(reale) / 1000, np.array(estimate) / 1000, color="black")
+    plt.plot([20, 120], [20, 120], "--", color="gray", label="estimare perfecta")
     plt.xlabel("pret real (mii euro)")
     plt.ylabel("pret estimat (mii euro)")
-    plt.title("Apartamentele de test: real vs. estimat")
+    plt.title("Apartamentele de test")
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
     plt.savefig("grafic_test.png", dpi=150)
-    print("\nAm salvat graficul in grafic_test.png")
+    print("Am salvat graficul in grafic_test.png")
 
 
 main()

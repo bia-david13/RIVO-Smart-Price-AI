@@ -6,52 +6,49 @@
 
 ## Problema reală
 
-O agenție imobiliară din Satu Mare (RIVO Imobiliare) trebuie să stabilească prețul corect de vânzare al unui apartament. Dacă prețul e prea mare, apartamentul nu se vinde. Dacă e prea mic, proprietarul pierde bani.
+Agenția RIVO Imobiliare din Satu Mare trebuie să stabilească prețul corect de vânzare al unui apartament. Dacă prețul e prea mare, apartamentul stă luni întregi pe piață. Dacă e prea mic, proprietarul pierde bani.
 
-Programul este un **AI care învață din exemple**: primește 80 de apartamente cu prețul cunoscut, învață din ele și apoi estimează prețul pentru 20 de apartamente noi.
+Programul este un AI care **învață din 80 de vânzări** cum depinde prețul de caracteristicile apartamentului. Apoi estimează prețul pentru **20 de apartamente noi**.
 
 ## Datele
 
 Datele sunt scrise direct în program, în două dicționare Python:
 
-- `antrenare`: 80 de apartamente (A01–A80) folosite pentru învățare
-- `test`: 20 de apartamente noi (T01–T20) folosite doar pentru verificare
-
-Fiecare apartament are 4 atribute și prețul:
+- `antrenare`: 80 de apartamente (A01–A80), cu prețul cunoscut
+- `test`: 20 de apartamente noi (T01–T20); prețul lor real se folosește doar la final, pentru verificare
 
 ```python
 "A01": {"suprafata": 71, "camere": 3, "vechime": 22, "distanta": 1.9, "pret": 85400}
 ```
 
-- `suprafata` – metri pătrați
-- `camere` – numărul de camere
-- `vechime` – vârsta blocului în ani
-- `distanta` – distanța până la centru, în km
-- `pret` – prețul în euro
+## Modelul matematic: o problemă de optimizare
 
-## Cele 3 metode (tipuri de AI)
+preț = w₀ + w₁·suprafață + w₂·camere + w₃·vechime + w₄·distanță
 
-1. **AI bazat pe reguli**: o regulă simplă, preț = suprafață × prețul mediu pe m².
-2. **AI bazat pe exemple, k-NN (k cei mai apropiați vecini)**: pentru un apartament nou caută cele mai asemănătoare 5 apartamente din antrenare, folosind distanța euclidiană:
+Datele de antrenare formează matricea A (80 × 5) și vectorul prețurilor b. AI-ul caută ponderile w care fac eroarea cât mai mică:
 
-   d(a, b) = √( Σ ((aᵢ − bᵢ) / maxᵢ)² )
+**min E(w) = ‖A w − b‖²**
 
-   apoi folosește prețul lor mediu pe m².
-3. **Regresie liniară, metoda celor mai mici pătrate**:
+| Pas | Concept din curs | Ce face în program |
+|---|---|---|
+| 1 | Matricea de date, rang (Curs 1) | rang(A) = 5, coloanele sunt liniar independente |
+| 2 | Metoda celor mai mici pătrate (Curs 6) | ∇E(w) = 0 ⇒ ecuațiile normale AᵀA w = Aᵀb |
+| 3 | Funcționale pătratice, criteriul lui Sylvester (Curs 7) | toți minorii lui AᵀA sunt > 0 ⇒ AᵀA pozitiv definită ⇒ minimul există și este unic |
+| 4 | Factorizarea Cholesky (Curs 10) | AᵀA = L Lᵀ, apoi L y = Aᵀb și Lᵀ w = y prin substituție |
+| 5 | Pseudoinversa Moore–Penrose (Curs 9) | verificare: w = A⁺b dă aceleași ponderi |
+| 6 | Aplicare | prețul estimat pentru fiecare din cele 20 de apartamente de test |
 
-   preț = b₀ + b₁·suprafață + b₂·camere + b₃·vechime + b₄·distanță
+## Ce a învățat programul
 
-   Scris matricial y = X·b. Căutăm b care minimizează ‖X·b − y‖². Soluția verifică ecuațiile normale (Xᵀ X) b = Xᵀ y, care au soluție unică pentru că det(Xᵀ X) ≠ 0.
-
-## Rezultate pe cele 20 de apartamente de test
-
-| Metoda | Eroare medie |
+| Pondere | Valoare |
 |---|---|
-| Regula (preț mediu pe m²) | 6.099 € (9,1%) |
-| k-NN (AI bazat pe exemple) | 5.466 € (7,6%) |
-| Regresie liniară | 4.589 € (6,7%) |
+| preț de bază w₀ | 12.776 € |
+| fiecare m² | +1.106 € |
+| fiecare cameră | +1.477 € |
+| fiecare an de vechime | −177 € |
+| fiecare km față de centru | −2.330 € |
 
-Ce a învățat regresia: fiecare m² adaugă aproximativ 1.106 €, iar fiecare km față de centru scade prețul cu aproximativ 2.330 €.
+Pe cele 20 de apartamente de test, eroarea medie este **4.589 € (6,7%)**.
 
 ## Rulare
 
@@ -60,4 +57,4 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Programul afișează prețul estimat pentru fiecare apartament de test, eroarea fiecărei metode și salvează graficul `grafic_test.png`.
+Programul afișează toți pașii, prețul estimat pentru fiecare apartament de test și salvează graficul `grafic_test.png`.
