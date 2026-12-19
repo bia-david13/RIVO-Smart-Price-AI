@@ -2,7 +2,7 @@
 # Studiu de caz: agentie imobiliara din Satu Mare (RIVO Imobiliare)
 #
 # Disciplina: Matematici fundamentale pentru inteligenta artificiala I (ASE)
-# Student: Andrei Turcu
+# Student: David Bianca
 #
 # Metode: metoda celor mai mici patrate rezolvata in 3 moduri
 #   1) ecuatiile normale (matricea Gram G = X^T X)
